@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+/*
+ * OpenZeppelin v5 FIXADO
+ */
+import "https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.0.1/contracts/token/ERC20/ERC20.sol";
+import "https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.0.1/contracts/access/Ownable.sol";
+import "https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.0.1/contracts/token/ERC20/extensions/ERC20Burnable.sol";
+import "https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.0.1/contracts/utils/Pausable.sol";
+
+contract WKertOne is ERC20, Ownable, ERC20Burnable, Pausable {
+    uint256 public constant MAX_SUPPLY = 1_000_000 * 10**18;
+
+    mapping(address => bool) public blacklist;
+
+    event Blacklisted(address indexed user, bool status);
+    event BridgeMint(address indexed to, uint256 amount);
+    event BridgeBurn(address indexed from, uint256 amount);
+
+    constructor()
+        ERC20("WKert-One", "WKERT")
+        Ownable(msg.sender)
+    {
+        // 🔥 MINT INICIAL (resolve 90% dos seus problemas)
+        _mint(msg.sender, 100_000 * 10**18);
+    }
+
+    modifier notBlacklisted(address account) {
+        require(!blacklist[account], "Blacklisted");
+        _;
+    }
+
+    function _update(
+        address from,
+        address to,
+        uint256 amount
+    )
+        internal
+        override
+        whenNotPaused
+        notBlacklisted(from)
+        notBlacklisted(to)
+    {
+        super._update(from, to, amount);
+    }
+
+    // 🌉 Mint (bridge KERT → WKERT)
+    function mint(address to, uint256 amount) external onlyOwner {
+        require(totalSupply() + amount <= MAX_SUPPLY, "Max supply reached");
+        _mint(to, amount);
+        emit BridgeMint(to, amount);
+    }
+
+    // 🌉 Burn (WKERT → KERT real)
+    function burnFrom(address account, uint256 amount)
+        public
+        override
+        onlyOwner
+    {
+        _burn(account, amount);
+        emit BridgeBurn(account, amount);
+    }
+
+    function pause() external onlyOwner {
+        _pause();
+    }
+
+    function unpause() external onlyOwner {
+        _unpause();
+    }
+
+    function setBlacklist(address user, bool status) external onlyOwner {
+        blacklist[user] = status;
+        emit Blacklisted(user, status);
+    }
+}
